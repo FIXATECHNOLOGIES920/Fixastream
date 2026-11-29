@@ -1,1 +1,257 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixa Stream</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#12151c;--panel:#1b202b;--line:#2a3142;--text:#e8ebf2;--mute:#8d96ab;--live:#ff4d5e;--ok:#3ddc97}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:16px}
+.wrap{max-width:760px;margin:0 auto}
+.brand{font-weight:800;font-size:22px;letter-spacing:.5px;padding:8px 0 16px;display:flex;align-items:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--live);box-shadow:0 0 0 4px rgba(255,77,94,.2)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input,textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px;font:inherit}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--live);outline-offset:1px}
+textarea{resize:vertical;min-height:70px}
+button{background:var(--live);color:#fff;border:0;border-radius:8px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer;margin-top:14px}
+button.alt{background:var(--line);color:var(--text)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row input{flex:1;min-width:200px}
+.row button{margin-top:0}
+.stage{position:relative;aspect-ratio:16/9;width:100%;background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.stage video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:6px}
+.msg h2{font-size:clamp(26px,7vw,46px)}
+.msg p{color:var(--mute)}
+.badge{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--line)}
+.badge.on{background:var(--live)}
+.small{font-size:14px;color:var(--mute);margin-top:8px}
+.fsb{position:absolute;left:10px;bottom:10px;margin:0;padding:8px 12px;background:rgba(0,0,0,.6)}
+.stage:fullscreen,.stage:-webkit-full-screen{aspect-ratio:auto;border:0;border-radius:0}
+.mir{transform:scaleX(-1)}
+.snd{position:absolute;right:10px;bottom:10px;margin:0;padding:8px 12px;background:rgba(0,0,0,.6)}
+h3{margin-bottom:4px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="brand"><span class="dot"></span>Fixa Stream</div>
+
+<!-- ADMIN PANEL -->
+<main id="admin" hidden>
+  <div class="card">
+    <h3>Live banao</h3>
+    <label for="title">Title</label>
+    <input id="title" maxlength="80" placeholder="Live ka title">
+    <label for="desc">Description</label>
+    <textarea id="desc" maxlength="300" placeholder="Live ke bare me likho"></textarea>
+    <label for="when">Schedule (date aur time)</label>
+    <input id="when" type="datetime-local">
+    <button id="mk">Link banao</button>
+    <div id="linkbox" hidden>
+      <label for="link">Share link</label>
+      <div class="row"><input id="link" readonly><button id="cp" class="alt">Copy</button><button id="sh">Share</button></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <span id="st" class="badge">Live band hai</span>
+      <span id="srv" class="badge">Server: -</span>
+      <span class="small" style="margin:0">Viewers: <b id="vc">0</b> / 10</span>
+    </div>
+    <div class="stage"><video id="pv" autoplay muted playsinline></video><button id="afs" class="fsb">Full screen</button></div>
+    <div class="row">
+      <button id="go" disabled>Live shuru karo</button>
+      <button id="stop" class="alt" hidden>Live band karo</button>
+      <button id="cam" class="alt">Camera: Front</button>
+    </div>
+    <p class="small">Pehle "Link banao" dabao, phir "Live shuru karo". Live ke dauran ye page khula rakho. Kuch record ya save nahi hota.</p>
+  </div>
+</main>
+
+<!-- USER PANEL -->
+<main id="user" hidden>
+  <h2 id="ut"></h2>
+  <p id="ud" class="small" style="margin:4px 0 12px"></p>
+  <div class="stage">
+    <video id="vid" autoplay muted playsinline hidden></video>
+    <button id="snd" class="snd" hidden>Awaaz chalu karo</button>
+    <button id="ufs" class="fsb" hidden>Full screen</button>
+    <div id="soon" class="msg"><h2>Coming Soon</h2><p id="us"></p><p id="uc" class="small"></p></div>
+    <div id="full" class="msg" hidden><h2>Live full hai</h2><p>Abhi 10 viewers ho chuke hain. Thodi der baad try karo.</p></div>
+  </div>
+</main>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const PFX='fixa-stream-',MAX=10;
+function fs(box,vid){
+  const d=document;
+  if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}
+  const f=box.requestFullscreen||box.webkitRequestFullscreen;
+  if(f){
+    const lock=()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(e){}};
+    const r=f.call(box);
+    r&&r.then?r.then(lock).catch(()=>{}):lock();
+  }else if(vid.webkitEnterFullscreen)vid.webkitEnterFullscreen();
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){try{screen.orientation.unlock()}catch(e){}}});
+q.get('v')?userPanel():adminPanel();
+
+function adminPanel(){
+  $('admin').hidden=false;
+  let peer,stream,conns=[],live=false,facing='user';
+  const base=location.href.split('?')[0].split('#')[0];
+  const upd=()=>$('vc').textContent=conns.length;
+  const callV=c=>{c.call=peer.call(c.peer,stream)};
+  let wl;
+  const lock=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}};
+  // signaling server se connection tootne par apne aap wapas jode
+  setInterval(()=>{
+    if(!peer)return;
+    if(peer.disconnected&&!peer.destroyed)peer.reconnect();
+    const ok=peer.open&&!peer.disconnected;
+    $('srv').textContent=ok?'Server: connected':'Server: disconnected';
+    $('srv').classList.toggle('on',!ok);
+  },3000);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'){
+      if(peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();
+      if(live)lock();
+    }
+  });
+
+  $('mk').onclick=()=>{
+    const t=$('title').value.trim();
+    if(!t){alert('Pehle title likho');return}
+    if(peer)peer.destroy();
+    conns=[];upd();
+    const id=Math.random().toString(36).slice(2,10);
+    peer=new Peer(PFX+id);
+    peer.on('open',()=>{
+      const p=new URLSearchParams({v:id,t:t,d:$('desc').value.trim(),s:$('when').value});
+      $('link').value=base+'?'+p;
+      $('linkbox').hidden=false;$('go').disabled=false;
+    });
+    peer.on('connection',c=>{
+      c.on('open',()=>{
+        if(conns.length>=MAX){c.send({full:1});setTimeout(()=>c.close(),800);return}
+        conns.push(c);upd();c.send({live});
+        if(live)callV(c);
+      });
+      c.on('close',()=>{conns=conns.filter(x=>x!==c);upd()});
+      c.on('error',()=>{});
+    });
+    peer.on('error',e=>alert('Connection error: '+e.type+'. Internet check karke dobara "Link banao" dabao.'));
+  };
+
+  $('cp').onclick=async()=>{
+    try{await navigator.clipboard.writeText($('link').value)}catch(e){$('link').select();document.execCommand('copy')}
+    $('cp').textContent='Copied';setTimeout(()=>$('cp').textContent='Copy',1500);
+  };
+
+  const getCam=f=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:f},width:{ideal:1280},height:{ideal:720},aspectRatio:16/9},audio:false}).then(m=>m.getVideoTracks()[0]);
+  $('cam').onclick=async()=>{
+    const nf=facing==='user'?'environment':'user';
+    const label=()=>$('cam').textContent='Camera: '+(facing==='user'?'Front':'Back');
+    if(!live){facing=nf;label();return}
+    const ot=stream.getVideoTracks()[0];
+    ot&&ot.stop();
+    let nt;
+    try{nt=await getCam(nf);facing=nf}
+    catch(e){alert('Dusra camera nahi chala.');try{nt=await getCam(facing)}catch(e2){return}}
+    conns.forEach(c=>{
+      const sd=c.call&&c.call.peerConnection&&c.call.peerConnection.getSenders().find(x=>x.track&&x.track.kind==='video');
+      sd&&sd.replaceTrack(nt);
+    });
+    ot&&stream.removeTrack(ot);stream.addTrack(nt);
+    $('pv').srcObject=stream;
+    $('pv').classList.toggle('mir',facing==='user');label();
+  };
+  $('afs').onclick=()=>fs($('pv').parentElement,$('pv'));
+
+  $('sh').onclick=async()=>{
+    const url=$('link').value,t=$('title').value.trim()||'Live';
+    const text=t+' - live dekhne ke liye link kholo:';
+    if(navigator.share){
+      try{await navigator.share({title:t,text:text,url:url})}catch(e){}
+    }else{
+      window.open('https://wa.me/?text='+encodeURIComponent(text+' '+url),'_blank');
+    }
+  };
+
+  $('go').onclick=async()=>{
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720},aspectRatio:16/9},audio:true});
+    }catch(e){alert('Camera aur mic ki permission do.');return}
+    $('pv').srcObject=stream;live=true;lock();
+    $('pv').classList.toggle('mir',facing==='user');
+    conns.forEach(c=>{c.send({live:true});callV(c)});
+    $('go').hidden=true;$('stop').hidden=false;
+    $('st').textContent='LIVE';$('st').classList.add('on');
+  };
+
+  $('stop').onclick=()=>{
+    live=false;try{wl&&wl.release()}catch(e){}
+    stream.getTracks().forEach(t=>t.stop());
+    $('pv').srcObject=null;
+    conns.forEach(c=>{c.call&&c.call.close();c.send({live:false})});
+    $('stop').hidden=true;$('go').hidden=false;
+    $('st').textContent='Live band hai';$('st').classList.remove('on');
+  };
+}
+
+function userPanel(){
+  $('user').hidden=false;
+  const id=q.get('v'),s=q.get('s'),v=$('vid');
+  $('ut').textContent=q.get('t')||'Live';
+  $('ud').textContent=q.get('d')||'';
+  if(s){const d=new Date(s);if(!isNaN(d))$('us').textContent=d.toLocaleString('hi-IN',{dateStyle:'medium',timeStyle:'short'})}
+  let peer,tm,stop=false;
+
+  function show(m){
+    v.hidden=m!=='live';$('snd').hidden=m!=='live';$('ufs').hidden=m!=='live';
+    $('soon').hidden=m!=='soon';$('full').hidden=m!=='full';
+    if(m!=='live')v.srcObject=null;
+  }
+  function retry(){if(stop)return;clearTimeout(tm);tm=setTimeout(()=>{peer&&peer.destroy();start()},5000)}
+  function start(){
+    $('uc').textContent='Connect ho raha hai...';
+    peer=new Peer();
+    peer.on('open',()=>{
+      const c=peer.connect(PFX+id,{reliable:true});
+      const to=setTimeout(()=>{if(!c.open){$('uc').textContent='Admin se connection nahi ban pa raha (network check karo)';retry()}},15000);
+      c.on('open',()=>{clearTimeout(to);$('uc').textContent='Connected. Live shuru hone ka intezaar...'});
+      c.on('data',d=>{
+        if(d.full){stop=true;show('full')}
+        else if(d.live===false)show('soon');
+      });
+      c.on('close',()=>{if(!stop){show('soon');retry()}});
+    });
+    peer.on('call',call=>{
+      call.answer();
+      call.on('stream',st=>{v.srcObject=st;v.muted=true;v.play().catch(()=>{});$('snd').textContent='Awaaz chalu karo';show('live')});
+      call.on('close',()=>show('soon'));
+    });
+    peer.on('error',e=>{
+      if(e.type==='peer-unavailable'){show('soon');$('uc').textContent='Admin abhi online nahi hai (admin page khula hona chahiye)';retry()}
+      else{$('uc').textContent='Network error: '+e.type;retry()}
+    });
+  }
+  $('snd').onclick=()=>{v.muted=!v.muted;$('snd').textContent=v.muted?'Awaaz chalu karo':'Awaaz band karo'};
+  $('ufs').onclick=()=>fs(v.parentElement,v);
+  show('soon');start();
+}
+</script>
+</body>
+</html>
 
