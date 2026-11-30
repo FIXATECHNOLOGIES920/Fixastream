@@ -6,7 +6,7 @@
 <title>Fixa Stream</title>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-:root{--bg:#12151c;--panel:#1b202b;--line:#2a3142;--text:#e8ebf2;--mute:#8d96ab;--live:#ff4d5e;--ok:#3ddc97}
+:root{--bg:#12151c;--panel:#1b202b;--line:#2a3142;--text:#e8ebf2;--mute:#8d96ab;--live:#ff4d5e}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:16px}
 .wrap{max-width:760px;margin:0 auto}
@@ -25,17 +25,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .row button{margin-top:0}
 .stage{position:relative;aspect-ratio:16/9;width:100%;background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
 .stage video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.stage:fullscreen,.stage:-webkit-full-screen{aspect-ratio:auto;border:0;border-radius:0}
 .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:6px}
 .msg h2{font-size:clamp(26px,7vw,46px)}
 .msg p{color:var(--mute)}
 .badge{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--line)}
 .badge.on{background:var(--live)}
 .small{font-size:14px;color:var(--mute);margin-top:8px}
-.fsb{position:absolute;left:10px;bottom:10px;margin:0;padding:8px 12px;background:rgba(0,0,0,.6)}
-.stage:fullscreen,.stage:-webkit-full-screen{aspect-ratio:auto;border:0;border-radius:0}
+.ov{position:absolute;bottom:10px;margin:0;padding:8px 12px;background:rgba(0,0,0,.6)}
+.fsb{left:10px}.snd{right:10px}
 .mir{transform:scaleX(-1)}
-.snd{position:absolute;right:10px;bottom:10px;margin:0;padding:8px 12px;background:rgba(0,0,0,.6)}
 h3{margin-bottom:4px}
+.info{margin-top:14px}
+.info h1{font-size:clamp(20px,5.5vw,28px);line-height:1.25;margin:8px 0 4px}
+.when{color:var(--mute);font-size:14px}
+.desc{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -57,6 +61,7 @@ h3{margin-bottom:4px}
     <div id="linkbox" hidden>
       <label for="link">Share link</label>
       <div class="row"><input id="link" readonly><button id="cp" class="alt">Copy</button><button id="sh">Share</button></div>
+      <p class="small">Ye link save rehta hai. Page refresh hone par bhi wahi link rahega.</p>
     </div>
   </div>
   <div class="card">
@@ -65,34 +70,44 @@ h3{margin-bottom:4px}
       <span id="srv" class="badge">Server: -</span>
       <span class="small" style="margin:0">Viewers: <b id="vc">0</b> / 10</span>
     </div>
-    <div class="stage"><video id="pv" autoplay muted playsinline></video><button id="afs" class="fsb">Full screen</button></div>
+    <div class="stage"><video id="pv" autoplay muted playsinline></video><button id="afs" class="ov fsb">Full screen</button></div>
     <div class="row">
       <button id="go" disabled>Live shuru karo</button>
       <button id="stop" class="alt" hidden>Live band karo</button>
       <button id="cam" class="alt">Camera: Front</button>
     </div>
-    <p class="small">Pehle "Link banao" dabao, phir "Live shuru karo". Live ke dauran ye page khula rakho. Kuch record ya save nahi hota.</p>
+    <p class="small">Live ke dauran ye page khula rakho. Kuch record ya save nahi hota.</p>
   </div>
 </main>
 
 <!-- USER PANEL -->
 <main id="user" hidden>
-  <h2 id="ut"></h2>
-  <p id="ud" class="small" style="margin:4px 0 12px"></p>
   <div class="stage">
     <video id="vid" autoplay muted playsinline hidden></video>
-    <button id="snd" class="snd" hidden>Awaaz chalu karo</button>
-    <button id="ufs" class="fsb" hidden>Full screen</button>
-    <div id="soon" class="msg"><h2>Coming Soon</h2><p id="us"></p><p id="uc" class="small"></p></div>
+    <button id="ufs" class="ov fsb" hidden>Full screen</button>
+    <button id="snd" class="ov snd" hidden>Awaaz chalu karo</button>
+    <div id="soon" class="msg"><h2>Coming Soon</h2><p id="uc" class="small"></p></div>
     <div id="full" class="msg" hidden><h2>Live full hai</h2><p>Abhi 10 viewers ho chuke hain. Thodi der baad try karo.</p></div>
   </div>
+  <section class="info">
+    <span id="ub" class="badge">Coming Soon</span>
+    <h1 id="ut"></h1>
+    <p id="uw" class="when"></p>
+    <p id="ud" class="desc"></p>
+  </section>
 </main>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search);
-const PFX='fixa-stream-',MAX=10;
+const PFX='fixa-stream-',MAX=10,KEY='fixa-stream-session',LKEY='fixa-stream-live';
+const store={
+  get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},
+  set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},
+  del:k=>{try{localStorage.removeItem(k)}catch(e){}}
+};
+
 function fs(box,vid){
   const d=document;
   if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}
@@ -106,18 +121,21 @@ function fs(box,vid){
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){try{screen.orientation.unlock()}catch(e){}}});
 q.get('v')?userPanel():adminPanel();
 
+/* ================= ADMIN ================= */
 function adminPanel(){
   $('admin').hidden=false;
-  let peer,stream,conns=[],live=false,facing='user';
+  let peer,stream,conns=[],live=false,facing='user',sess=null,wl,resumed=false;
   const base=location.href.split('?')[0].split('#')[0];
   const upd=()=>$('vc').textContent=conns.length;
-  const callV=c=>{c.call=peer.call(c.peer,stream)};
-  let wl;
+  const callV=c=>{try{c.call&&c.call.close()}catch(e){}c.call=peer.call(c.peer,stream)};
   const lock=()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}catch(e){}};
-  // signaling server se connection tootne par apne aap wapas jode
+  const camLabel=()=>$('cam').textContent='Camera: '+(facing==='user'?'Front':'Back');
+
+  // server se connection tootne par apne aap wapas jode
   setInterval(()=>{
-    if(!peer)return;
-    if(peer.disconnected&&!peer.destroyed)peer.reconnect();
+    if(live)store.set(LKEY,Date.now());
+    if(!peer||peer.destroyed)return;
+    if(peer.disconnected)peer.reconnect();
     const ok=peer.open&&!peer.disconnected;
     $('srv').textContent=ok?'Server: connected':'Server: disconnected';
     $('srv').classList.toggle('on',!ok);
@@ -129,17 +147,19 @@ function adminPanel(){
     }
   });
 
-  $('mk').onclick=()=>{
-    const t=$('title').value.trim();
-    if(!t){alert('Pehle title likho');return}
+  function register(tries){
     if(peer)peer.destroy();
     conns=[];upd();
-    const id=Math.random().toString(36).slice(2,10);
-    peer=new Peer(PFX+id);
+    peer=new Peer(PFX+sess.id);
     peer.on('open',()=>{
-      const p=new URLSearchParams({v:id,t:t,d:$('desc').value.trim(),s:$('when').value});
+      const p=new URLSearchParams({v:sess.id,t:sess.t,d:sess.d,s:sess.s});
       $('link').value=base+'?'+p;
-      $('linkbox').hidden=false;$('go').disabled=false;
+      $('linkbox').hidden=false;$('go').disabled=false;$('mk').textContent='Naya link banao';
+      // refresh ke baad live apne aap wapas chalu (2 minute ke andar)
+      if(!resumed){
+        resumed=true;
+        if(Date.now()-Number(store.get(LKEY)||0)<120000)startLive(true);
+      }
     });
     peer.on('connection',c=>{
       c.on('open',()=>{
@@ -150,7 +170,35 @@ function adminPanel(){
       c.on('close',()=>{conns=conns.filter(x=>x!==c);upd()});
       c.on('error',()=>{});
     });
-    peer.on('error',e=>alert('Connection error: '+e.type+'. Internet check karke dobara "Link banao" dabao.'));
+    peer.on('error',e=>{
+      if(e.type==='unavailable-id'&&tries<20){
+        $('srv').textContent='Server: purana connection khatam hone ka intezaar...';
+        setTimeout(()=>register(tries+1),3000);return;
+      }
+      if(e.type==='unavailable-id')alert('Link ka connection nahi ban paya. Thodi der baad page reload karo.');
+    });
+  }
+
+  async function startLive(auto){
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720},aspectRatio:16/9},
+        audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    }catch(e){if(!auto)alert('Camera aur mic ki permission do.');return}
+    $('pv').srcObject=stream;$('pv').classList.toggle('mir',facing==='user');
+    live=true;store.set(LKEY,Date.now());lock();
+    conns.forEach(c=>{c.send({live:true});callV(c)});
+    $('go').hidden=true;$('stop').hidden=false;
+    $('st').textContent='LIVE';$('st').classList.add('on');
+  }
+
+  $('mk').onclick=()=>{
+    const t=$('title').value.trim();
+    if(!t){alert('Pehle title likho');return}
+    if(sess&&!confirm('Naya link banane par purana link band ho jayega. Pakka?'))return;
+    sess={id:Math.random().toString(36).slice(2,10),t:t,d:$('desc').value.trim(),s:$('when').value};
+    store.set(KEY,JSON.stringify(sess));
+    register(0);
   };
 
   $('cp').onclick=async()=>{
@@ -158,11 +206,17 @@ function adminPanel(){
     $('cp').textContent='Copied';setTimeout(()=>$('cp').textContent='Copy',1500);
   };
 
+  $('sh').onclick=async()=>{
+    const url=$('link').value,t=sess?sess.t:'Live';
+    const text=t+' - live dekhne ke liye link kholo:';
+    if(navigator.share){try{await navigator.share({title:t,text:text,url:url})}catch(e){}}
+    else window.open('https://wa.me/?text='+encodeURIComponent(text+' '+url),'_blank');
+  };
+
   const getCam=f=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:f},width:{ideal:1280},height:{ideal:720},aspectRatio:16/9},audio:false}).then(m=>m.getVideoTracks()[0]);
   $('cam').onclick=async()=>{
     const nf=facing==='user'?'environment':'user';
-    const label=()=>$('cam').textContent='Camera: '+(facing==='user'?'Front':'Back');
-    if(!live){facing=nf;label();return}
+    if(!live){facing=nf;camLabel();return}
     const ot=stream.getVideoTracks()[0];
     ot&&ot.stop();
     let nt;
@@ -173,54 +227,42 @@ function adminPanel(){
       sd&&sd.replaceTrack(nt);
     });
     ot&&stream.removeTrack(ot);stream.addTrack(nt);
-    $('pv').srcObject=stream;
-    $('pv').classList.toggle('mir',facing==='user');label();
+    $('pv').srcObject=stream;$('pv').classList.toggle('mir',facing==='user');camLabel();
   };
+
   $('afs').onclick=()=>fs($('pv').parentElement,$('pv'));
-
-  $('sh').onclick=async()=>{
-    const url=$('link').value,t=$('title').value.trim()||'Live';
-    const text=t+' - live dekhne ke liye link kholo:';
-    if(navigator.share){
-      try{await navigator.share({title:t,text:text,url:url})}catch(e){}
-    }else{
-      window.open('https://wa.me/?text='+encodeURIComponent(text+' '+url),'_blank');
-    }
-  };
-
-  $('go').onclick=async()=>{
-    try{
-      stream=await navigator.mediaDevices.getUserMedia({
-        video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720},aspectRatio:16/9},audio:true});
-    }catch(e){alert('Camera aur mic ki permission do.');return}
-    $('pv').srcObject=stream;live=true;lock();
-    $('pv').classList.toggle('mir',facing==='user');
-    conns.forEach(c=>{c.send({live:true});callV(c)});
-    $('go').hidden=true;$('stop').hidden=false;
-    $('st').textContent='LIVE';$('st').classList.add('on');
-  };
-
+  $('go').onclick=()=>startLive(false);
   $('stop').onclick=()=>{
-    live=false;try{wl&&wl.release()}catch(e){}
+    live=false;store.del(LKEY);try{wl&&wl.release()}catch(e){}
     stream.getTracks().forEach(t=>t.stop());
     $('pv').srcObject=null;
     conns.forEach(c=>{c.call&&c.call.close();c.send({live:false})});
     $('stop').hidden=true;$('go').hidden=false;
     $('st').textContent='Live band hai';$('st').classList.remove('on');
   };
+
+  // pichla link wapas lao (refresh ya app se bahar jaane ke baad)
+  try{sess=JSON.parse(store.get(KEY)||'null')}catch(e){sess=null}
+  if(sess&&sess.id){
+    $('title').value=sess.t||'';$('desc').value=sess.d||'';$('when').value=sess.s||'';
+    register(0);
+  }
 }
 
+/* ================= USER ================= */
 function userPanel(){
   $('user').hidden=false;
-  const id=q.get('v'),s=q.get('s'),v=$('vid');
-  $('ut').textContent=q.get('t')||'Live';
-  $('ud').textContent=q.get('d')||'';
-  if(s){const d=new Date(s);if(!isNaN(d))$('us').textContent=d.toLocaleString('hi-IN',{dateStyle:'medium',timeStyle:'short'})}
-  let peer,tm,stop=false;
+  const id=q.get('v'),s=q.get('s'),v=$('vid'),t=q.get('t')||'Live';
+  $('ut').textContent=t;document.title=t+' - Fixa Stream';
+  const d=q.get('d');$('ud').textContent=d||'';$('ud').hidden=!d;
+  if(s){const dt=new Date(s);if(!isNaN(dt))$('uw').textContent='Schedule: '+dt.toLocaleString('hi-IN',{dateStyle:'medium',timeStyle:'short'})}
+  let peer,tm,stop=false,cur,wantSound=false;
+  const sndLabel=()=>$('snd').textContent=v.muted?'Awaaz chalu karo':'Awaaz band karo';
 
   function show(m){
     v.hidden=m!=='live';$('snd').hidden=m!=='live';$('ufs').hidden=m!=='live';
     $('soon').hidden=m!=='soon';$('full').hidden=m!=='full';
+    $('ub').textContent=m==='live'?'LIVE':'Coming Soon';$('ub').classList.toggle('on',m==='live');
     if(m!=='live')v.srcObject=null;
   }
   function retry(){if(stop)return;clearTimeout(tm);tm=setTimeout(()=>{peer&&peer.destroy();start()},5000)}
@@ -231,27 +273,34 @@ function userPanel(){
       const c=peer.connect(PFX+id,{reliable:true});
       const to=setTimeout(()=>{if(!c.open){$('uc').textContent='Admin se connection nahi ban pa raha (network check karo)';retry()}},15000);
       c.on('open',()=>{clearTimeout(to);$('uc').textContent='Connected. Live shuru hone ka intezaar...'});
-      c.on('data',d=>{
-        if(d.full){stop=true;show('full')}
-        else if(d.live===false)show('soon');
+      c.on('data',m=>{
+        if(m.full){stop=true;show('full')}
+        else if(m.live===false)show('soon');
       });
       c.on('close',()=>{if(!stop){show('soon');retry()}});
     });
     peer.on('call',call=>{
       call.answer();
-      call.on('stream',st=>{v.srcObject=st;v.muted=true;v.play().catch(()=>{});$('snd').textContent='Awaaz chalu karo';show('live')});
-      call.on('close',()=>show('soon'));
+      if(cur&&cur!==call){try{cur.close()}catch(e){}}
+      cur=call;
+      call.on('stream',st=>{
+        if(v.srcObject!==st)v.srcObject=st;   // dobara set karne se awaaz repeat hoti thi
+        v.muted=!wantSound;
+        v.play().catch(()=>{v.muted=true;wantSound=false});
+        sndLabel();show('live');
+      });
+      call.on('close',()=>{if(cur===call)show('soon')});
     });
     peer.on('error',e=>{
-      if(e.type==='peer-unavailable'){show('soon');$('uc').textContent='Admin abhi online nahi hai (admin page khula hona chahiye)';retry()}
-      else{$('uc').textContent='Network error: '+e.type;retry()}
+      if(e.type==='peer-unavailable'){show('soon');$('uc').textContent='Admin abhi online nahi hai (admin page khula hona chahiye)'}
+      else $('uc').textContent='Network error: '+e.type;
+      retry();
     });
   }
-  $('snd').onclick=()=>{v.muted=!v.muted;$('snd').textContent=v.muted?'Awaaz chalu karo':'Awaaz band karo'};
+  $('snd').onclick=()=>{wantSound=!wantSound;v.muted=!wantSound;v.play().catch(()=>{});sndLabel()};
   $('ufs').onclick=()=>fs(v.parentElement,v);
   show('soon');start();
 }
 </script>
 </body>
 </html>
-
